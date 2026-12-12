@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Prototipo navegable del Sistema de Gestión de la Clínica del PC: flujo de atención de 9 pasos, desde la inscripción por QR hasta el cierre con estado final.">
+<title>Clínica del PC · Prototipo navegable</title>
+<style>
+/* Clínica del PC · Prototipo navegable · TI3023 Grupo 05
+   Estilo "orden de trabajo de taller":
+   - Formularios: patrones del GOV.UK Design System (una idea por pantalla, error junto al campo,
+     resumen antes de enviar, foco amarillo de alto contraste, botón principal con sombra sólida).
+   - Campos y datos: IBM Carbon (campos rellenos con borde inferior, esquinas rectas, grilla de 8 px,
+     monoespaciada para códigos, RUT y números de atención).
+   - Motivo propio: ficha de taller con talón perforado, sellos de estado y cinta de seguridad.
+   Archivo único, sin fuentes ni librerías externas: funciona sin internet. */
+:root{
+ color-scheme:light;
+ --ink:#16181d;--ink2:#3d424d;--mute:#5d6472;
+ --bg:#e6e8eb;--dot:#c3c8d0;--paper:#ffffff;--field:#f2f3f5;--line:#c9cdd4;--line2:#8a919e;
+ --sig:#ffd60a;--sig2:#fff3b8;
+ --go:#0b6b47;--go-d:#063d28;--okbg:#e2f2e9;
+ --bad:#b3261e;--badbg:#fdeceb;--warn:#7a5200;--warnbg:#fff3c4;
+ --blue:#1f4fd1;--bluebg:#e7edfc;
+ --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+ --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,"Roboto Mono","DejaVu Sans Mono","Liberation Mono",monospace;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background-color:var(--bg);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:16px 16px;color:var(--ink);font:16px/1.5 var(--sans);overflow-x:hidden;-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:var(--sans);font-weight:700;letter-spacing:-.01em;line-height:1.15;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+.mono,.n,.chip,.kicker,.code{font-family:var(--mono)}
+/* cinta de seguridad */
+.tape{height:8px;background:repeating-linear-gradient(-45deg,var(--sig) 0 12px,var(--ink) 12px 24px)}
+.top{background:var(--ink);color:#fff;padding:14px max(3vw,16px)}
+.top .in{max-width:1480px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.mark{width:40px;height:40px;flex:none;background:var(--sig);display:grid;place-items:center;position:relative}
+.mark::before,.mark::after{content:"";position:absolute;background:var(--ink)}
+.mark::before{width:20px;height:6px}.mark::after{width:6px;height:20px}
+.top h1{font-size:clamp(20px,2.4vw,26px)}
+.top p{margin:2px 0 0;color:#b8bec9;font-size:14px}
+.top .grow{flex:1 1 300px}
+.top .meta{display:flex;gap:8px;flex-wrap:wrap}
+.pill{font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border:1.5px solid #5d6472;color:#e6e8eb;padding:4px 8px;white-space:nowrap}
+.pill.y{background:var(--sig);border-color:var(--sig);color:var(--ink)}
+.top button.pill{cursor:pointer;background:transparent;min-height:32px}
+.top button.pill:hover{border-color:#fff}
+.wrap{display:grid;grid-template-columns:230px minmax(0,1fr) 300px;gap:24px;padding:24px max(3vw,16px) 48px;max-width:1480px;margin:0 auto;align-items:start}
+/* riel de pasos */
+.railbox{position:sticky;top:16px;background:var(--paper);border:2px solid var(--ink);box-shadow:6px 6px 0 rgba(22,24,29,.14)}
+.railbox .kicker{display:block;padding:10px 12px;border-bottom:2px solid var(--ink);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.rail{display:flex;flex-direction:column}
+.rail button{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:center;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;padding:8px 12px;cursor:pointer;font-size:14px;line-height:1.25;min-height:48px}
+.rail button:last-child{border-bottom:0}
+.rail button b{display:grid;place-items:center;width:34px;height:30px;border:1.5px solid var(--line2);font-family:var(--mono);font-size:13px;font-weight:700;color:var(--ink2)}
+.rail button small{display:block;color:var(--mute);font-size:12px}
+.rail button:hover{background:var(--field)}
+.rail button.on{background:var(--sig)}
+.rail button.on b{background:var(--ink);border-color:var(--ink);color:var(--sig)}
+.rail button.on small{color:var(--ink2)}
+.rail button.done b{background:var(--go);border-color:var(--go);color:#fff}
+.stage{display:flex;justify-content:center}
+/* dispositivos */
+.phone{width:392px;max-width:100%;background:var(--ink);border-radius:30px;padding:10px;box-shadow:8px 8px 0 rgba(22,24,29,.16)}
+.phone .scr{background:var(--paper);border-radius:22px;overflow:hidden;min-height:720px;display:flex;flex-direction:column}
+.sbar{display:flex;justify-content:space-between;padding:8px 20px 4px;font-family:var(--mono);font-size:12px;font-weight:600}
+.desk{width:100%;max-width:900px;background:var(--paper);border:2px solid var(--ink);box-shadow:8px 8px 0 rgba(22,24,29,.16)}
+.wbar{display:flex;align-items:center;gap:10px;background:var(--ink);color:#d9dde3;padding:6px 10px;font-family:var(--mono);font-size:12px}
+.wbar i{width:10px;height:10px;background:var(--sig);flex:none}
+.wbar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.desk .scr{min-height:600px;display:flex;flex-direction:column}
+.apph{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;border-bottom:2px solid var(--ink);background:var(--paper)}
+.apph strong{display:flex;align-items:center;gap:8px;font-size:17px}
+.apph strong .mark{width:26px;height:26px}
+.apph strong .mark::before{width:13px;height:4px}.apph strong .mark::after{width:4px;height:13px}
+.apph span{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:var(--ink);color:#fff;padding:4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62%}
+.body{padding:18px;display:flex;flex-direction:column;gap:16px;flex:1}
+.body h2{font-size:24px}
+.sub{color:var(--mute);margin:-8px 0 0;font-size:15px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
+/* campos estilo Carbon */
+label.f{display:block;font-size:14px;font-weight:600}
+label.f>input,label.f>select,label.f>textarea{display:block;margin-top:6px}
+label.f>.hint{display:block;margin-top:4px}
+label.f em,.req{color:var(--bad);font-style:normal}
+.lab{display:block;font-size:14px;font-weight:700}
+input[type=text],input[type=email],input[type=tel],select,textarea{width:100%;min-height:48px;border:0;border-bottom:2px solid var(--line2);background:var(--field);border-radius:0;padding:10px 12px;font-size:16px;font-weight:400;-webkit-appearance:none;appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-position:calc(100% - 18px) 21px,calc(100% - 12px) 21px;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
+#rut,#busq,#terc,#rutr,#eq-serie{font-family:var(--mono);letter-spacing:.02em}
+textarea{min-height:88px;resize:vertical}
+/* foco amarillo de alto contraste */
+input:focus,select:focus,textarea:focus{outline:3px solid var(--sig);outline-offset:0;border-bottom-color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+button:focus-visible,a:focus-visible,.chk input:focus-visible,.opt input:focus-visible{outline:3px solid var(--sig);outline-offset:0;box-shadow:0 0 0 6px var(--ink)}
+.f.okf input{border-bottom-color:var(--go)}
+.f.errf input,.f.errf select,.f.errf textarea{border-bottom-color:var(--bad);box-shadow:inset 0 0 0 2px var(--bad)}
+.hint{font-size:13px;font-weight:600;min-height:18px}
+.hint:empty{min-height:0;margin:0!important}
+.hint.ok{color:var(--go)}.hint.err{color:var(--bad)}
+.hint.ok::before{content:"✓ "}.hint.err::before{content:"✕ "}
+.hint:empty::before{content:""}
+/* botones */
+.btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end;margin-top:auto;padding-top:8px}
+.b{min-height:48px;border-radius:0;border:2px solid var(--ink);background:var(--paper);padding:10px 18px;font-weight:700;cursor:pointer;box-shadow:0 3px 0 var(--ink);margin-bottom:3px}
+.b:hover{background:var(--field)}
+.b:active{transform:translateY(3px);box-shadow:none}
+.b.p{background:var(--go);border-color:var(--go-d);color:#fff;box-shadow:0 3px 0 var(--go-d)}
+.b.p:hover{background:#095c3d}
+.b.g{background:var(--ink);border-color:var(--ink);color:var(--sig)}
+.b[disabled],.b[disabled]:hover{opacity:.45;cursor:not-allowed;transform:none}
+/* mensajes */
+.msg{border:2px solid currentColor;padding:12px 14px;font-size:15px;font-weight:600;display:flex;gap:10px;align-items:flex-start}
+.msg::before{font-family:var(--mono);font-weight:700;flex:none;width:22px;height:22px;display:grid;place-items:center;color:#fff;font-size:13px}
+.msg.ok{background:var(--okbg);color:var(--go)}.msg.ok::before{content:"✓";background:var(--go)}
+.msg.err{background:var(--badbg);color:var(--bad)}.msg.err::before{content:"!";background:var(--bad)}
+.msg.warn{background:var(--warnbg);color:var(--warn)}.msg.warn::before{content:"i";background:var(--warn)}
+.box{border:1.5px solid var(--line2);padding:12px 14px;background:var(--paper)}
+.box ul{margin:0;padding-left:18px;font-size:15px}.box li{margin:3px 0}
+/* casillas y opciones */
+.chk{display:flex;gap:12px;align-items:flex-start;font-size:15px;cursor:pointer;min-height:44px;padding-top:4px}
+.chk input{width:24px;height:24px;flex:none;margin:0;accent-color:var(--ink)}
+.opt{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.opt label{display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:12px;align-items:center;border:1.5px solid var(--line2);padding:10px 12px;cursor:pointer;min-height:52px;background:var(--paper)}
+.opt label.sel{border:2px solid var(--ink);background:var(--sig2);box-shadow:inset 6px 0 0 var(--sig)}
+.opt input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--ink)}
+.opt small{display:block;grid-column:2;color:var(--mute);font-size:13px}
+.opt label>span{grid-column:2}
+.seg{display:flex;border:2px solid var(--ink);flex:none}
+.seg button{border:0;background:var(--paper);padding:8px 10px;min-height:44px;cursor:pointer;font-size:13px;font-weight:700;border-left:2px solid var(--ink)}
+.seg button:first-child{border-left:0}
+.seg button.on[data-v=R]{background:var(--go);color:#fff}
+.seg button.on[data-v=N]{background:var(--bad);color:#fff}
+.seg button.on[data-v=A]{background:var(--ink2);color:#fff}
+.step{border-bottom:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:8px}
+.step .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.tag{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:2px 6px;background:var(--sig);color:var(--ink)}
+.bar{height:12px;background:var(--field);border:1.5px solid var(--ink)}.bar i{display:block;height:100%;background:repeating-linear-gradient(-45deg,var(--go) 0 8px,#0e8259 8px 16px);transition:width .3s}
+/* talón de la orden de trabajo */
+.ticket{background:var(--paper);border:2px solid var(--ink);padding:12px 16px 16px;text-align:center;
+ background-image:radial-gradient(circle at 0 41px,var(--bg) 9px,transparent 10px),radial-gradient(circle at 100% 41px,var(--bg) 9px,transparent 10px)}
+.phone .ticket,.desk .ticket{background-image:radial-gradient(circle at 0 41px,var(--ink) 9px,transparent 10px),radial-gradient(circle at 100% 41px,var(--ink) 9px,transparent 10px)}
+.ticket .note:first-child{display:block;font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:var(--ink2);border-bottom:2px dashed var(--line2);padding:6px 0 12px;margin:0 6px 10px}
+.ticket .n{font-size:42px;font-weight:700;letter-spacing:.04em;line-height:1.2}
+.stamp{display:inline-block;border:2.5px solid var(--go);color:var(--go);font-family:var(--mono);font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:2px 8px;transform:rotate(-3deg);font-size:13px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:0;font-size:15px;border:1.5px solid var(--line2);margin:0}
+.kv dt,.kv dd{padding:7px 10px;border-bottom:1px solid var(--line)}
+.kv dt{color:var(--mute);font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.04em;background:var(--field);display:flex;align-items:center}
+.kv dd{margin:0;font-weight:600}
+.kv dt:nth-last-of-type(1),.kv dd:last-child{border-bottom:0}
+.photos{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ph{width:80px;height:62px;border:1.5px solid var(--ink);background:repeating-linear-gradient(45deg,#d9dde3 0 6px,#eceef1 6px 12px);display:grid;place-items:end start;padding:3px 5px;font-family:var(--mono);font-size:11px;color:var(--ink);font-weight:700}
+.ph.add{background:var(--paper);border:1.5px dashed var(--line2);place-items:center;color:var(--ink2);cursor:pointer;font-size:13px;font-family:var(--sans)}
+table.cmp{width:100%;border-collapse:collapse;font-size:14px;border:1.5px solid var(--line2)}
+.cmp th{font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.04em;background:var(--ink);color:#fff;font-weight:700}
+.cmp th,.cmp td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+/* ficha lateral */
+.side{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--paper);border:2px solid var(--ink);box-shadow:6px 6px 0 rgba(22,24,29,.14)}
+.card h3{font-size:18px}
+.card .hd{padding:12px 14px;border-bottom:2px solid var(--ink)}
+.card .hd .kicker{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+.card .sec{padding:10px 14px;border-bottom:1px solid var(--line)}
+.card .sec:last-child{border-bottom:0}
+.card .sec>b{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:6px}
+.card ul{margin:0;padding-left:18px;font-size:14px}.card li{margin:3px 0}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:12px;font-weight:700;padding:3px 7px;border:1.5px solid var(--ink);background:var(--paper)}
+.chip.hu{background:var(--sig2)}
+.nav{display:flex;gap:10px}.nav .b{flex:1;padding:10px 8px}
+.toast{visibility:hidden;position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(140px);background:var(--ink);color:#fff;border:2px solid var(--sig);padding:12px 18px;font-weight:700;transition:transform .25s,visibility .25s;z-index:9;max-width:92vw}
+.toast.show{visibility:visible;transform:translateX(-50%) translateY(0)}
+.modal{position:fixed;inset:0;background:rgba(22,24,29,.6);display:none;place-items:center;padding:16px;z-index:8}
+.modal.show{display:grid}
+.modal .card{max-width:460px;width:100%;padding:18px;box-shadow:6px 6px 0 rgba(0,0,0,.25)}
+.scr{position:relative}.scr .modal{position:absolute;place-items:start center;padding:96px 14px 14px}
+.eqf{border:2px solid var(--ink);padding:10px 14px 14px;margin:0;display:flex;flex-direction:column;gap:14px}
+.eqf legend{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--ink);color:#fff;padding:3px 8px}
+.eqs .b{flex:none}
+.eqs{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.b.sm{min-height:40px;padding:6px 12px;font-size:14px}
+.modal .card h3{margin-bottom:8px}
+.note{font-size:13px;color:var(--mute)}
+noscript{display:block;padding:24px;font-weight:700}
+@media(max-width:1240px){.wrap{grid-template-columns:200px minmax(0,1fr)}.side{grid-column:2;position:static}}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr);padding-top:0}.railbox{position:sticky;top:0;z-index:5;margin:0 calc(-1 * max(3vw,16px));border-width:0 0 2px;box-shadow:none}.railbox .kicker{display:none}.rail{flex-direction:row;overflow-x:auto}.rail button{flex:none;grid-template-columns:30px auto;border-bottom:0;border-right:1px solid var(--line)}.rail button small{display:none}.side{grid-column:1}}
+@media(max-width:600px){.phone{padding:0;border-radius:0;background:none;box-shadow:none}.phone .scr{border-radius:0;border:2px solid var(--ink);min-height:0}.desk .scr{min-height:0}.desk{box-shadow:none}.body{padding:14px}.top .meta{display:none}}
+@media(prefers-reduced-motion:reduce){.toast,.bar i{transition:none}.b:active{transform:none}}
+@media print{.railbox,.side,.top .meta{display:none}.wrap{display:block}}
+</style>
+</head>
+<body>
+<div class="tape" aria-hidden="true"></div>
+<header class="top"><div class="in">
+  <div class="mark" aria-hidden="true"></div>
+  <div class="grow">
+    <h1>Clínica del PC · Sistema de Gestión</h1>
+    <p>Prototipo navegable del flujo de atención de 9 pasos · TI3023 Grupo 05 · Datos de ejemplo, ficticios</p>
+  </div>
+  <div class="meta"><span class="pill y">Orden A-0042</span><button class="pill" id="restart" type="button">Reiniciar recorrido</button></div>
+</div></header>
+<noscript>Este prototipo necesita JavaScript activado en el navegador.</noscript>
+<main class="wrap">
+  <nav class="railbox" aria-label="Pasos del flujo"><span class="kicker mono">Flujo de atención</span><div class="rail" id="rail"></div></nav>
+  <section class="stage" id="stage" aria-live="polite"></section>
+  <aside class="side">
+    <div class="card" id="info"></div>
+    <div class="nav"><button class="b" id="prev">← Anterior</button><button class="b" id="next">Siguiente →</button></div>
+    <p class="note">Recorre el flujo con los botones de cada pantalla, o salta a cualquier paso desde el riel de la izquierda.</p>
+  </aside>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clean=r=>String(r).toUpperCase().replace(/[^0-9K]/g,"");
+const dv=n=>{let s=0,m=2;for(const d of String(n).split("").reverse()){s+=d*m;m=m===7?2:m+1}const v=11-s%11;return v===11?"0":v===10?"K":String(v)};
+const fmtRut=r=>{const c=clean(r);if(c.length<2)return c;const b=c.slice(0,-1),d=c.slice(-1);return b.replace(/\B(?=(\d{3})+(?!\d))/g,".")+"-"+d};
+const rutOk=r=>{const c=clean(r);return c.length>=8&&/^\d+[0-9K]$/.test(c)&&dv(c.slice(0,-1))===c.slice(-1)};
+const mailOk=m=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m);
+
+const S={acepta:false,rut:"18.765.432-7",nom:"Camila Andrea",ap:"Rojas",am:"Fuentes",tel:"+56 9 8765 4321",mail:"camila.rojas@ejemplo.cl",
+ eq:[{tipo:"Notebook",marca:"Lenovo",modelo:"IdeaPad 3 15ITL6",serie:"PF3ABC12",desc:"",serv:"Mantención lógica y física / limpieza",prob:"Se demora mucho en encender, aparecen ventanas de publicidad y se calienta."},
+     {tipo:"PC de escritorio",marca:"Armado",modelo:"Gabinete ATX",serie:"",desc:"Gabinete negro con franja roja en el frente",serv:"Mantención física / limpieza",prob:"Hace mucho ruido el ventilador."}],
+ inscrito:false,eqi:0,rutRet:"",busq:"",encontrado:false,rutCedula:false,sel:0,tec:"",derivado:false,
+ enciende:"",danos:["Rayas en la tapa"],fotos:2,vinicial:false,
+ servicio:"Mantención lógica",ck:{},just:{},autoriz:"",
+ diag:"",obs:"",incidente:false,incDesc:"",obsOk:false,
+ vfinal:{enc:"",danos:""},aprob:"",
+ notif:false,retira:"Propietario",tercero:"",entregaOk:false,
+ prueba:{enc:false,prog:false,vel:false},conf:"",confObs:"",pruebaOk:false,
+ estado:"",cerrado:false,done:{}};
+
+const CK={"Mantención lógica":["Confirmar con el propietario que respaldó su información","Analizar el equipo con antivirus y antimalware","Desinstalar programas no deseados","Eliminar archivos temporales","Revisar programas de inicio","Instalar actualizaciones del sistema operativo","Revisar el estado del disco (SMART)"],
+"Mantención física / limpieza":["Abrir la carcasa con el procedimiento estándar","Limpiar polvo de ventiladores y disipador","Cambiar pasta térmica del procesador|auth","Limpiar teclado, pantalla y carcasa","Revisar conectores y puertos","Medir temperatura en reposo y en carga"],
+"Formateo":["Confirmar respaldo y autorización de borrado","Instalar Windows con licencia del equipo","Instalar controladores","Instalar paquete de oficina legal","Instalar actualizaciones","Probar funcionamiento general"]};
+const TEC=["Matías Soto","Javiera Muñoz","Benjamín Araya"];
+
+const P=[
+{id:"paso-1",n:1,t:"Inscripción por QR",dev:"phone",actor:"Propietario",cu:["CU-01 Inscribirse por QR","CU-02 Aceptar condiciones del servicio"],hu:["HU-01","HU-13"],rf:["RF-01","RF-02","RF-03","RF-04","RF-05","RF-08","RNF-04"],us:["Formulario corto en 4 partes: condiciones, datos, equipos y resumen","RUT validado mientras se escribe (dígito verificador)","Campos obligatorios con * y error junto al campo"],main:true},
+{id:"paso-2",n:2,t:"Recepción y validación de RUT",dev:"phone",actor:"Recepcionista",cu:["CU-03 Recepcionar dispositivo","CU-04 Validar RUT","CU-05 Seleccionar dispositivo","CU-19 Consultar historial del equipo","CU-18 Asignar técnico a la atención"],hu:["HU-02","HU-03","HU-12","HU-15"],rf:["RF-05","RF-06","RF-07","RF-10","RF-20","RF-21","RNF-04","RNF-05"],us:["Búsqueda por RUT sin escribir puntos ni guion","Estado de la inscripción en verde o rojo, visible de inmediato","Comprobante con número de atención grande"],main:true},
+{id:"paso-3",n:3,t:"Verificación inicial",dev:"desk",actor:"Técnico",cu:["CU-06 Registrar verificación inicial"],hu:["HU-04"],rf:["RF-09","RNF-06"],us:["Respuesta Sí/No de un toque para el encendido","Daños frecuentes como casillas, sin escribir"],main:false},
+{id:"paso-4",n:4,t:"Checklist según actividad",dev:"desk",actor:"Técnico",cu:["CU-07 Ejecutar checklist","CU-08 Autorizar desarmado complejo"],hu:["HU-05","HU-14"],rf:["RF-11","RF-12","RF-14","RNF-05","RNF-06"],us:["Cada paso se marca con un toque","La justificación aparece solo si se marca No realizado o No aplica","Barra de avance del checklist"],main:true},
+{id:"paso-5",n:5,t:"Registro de observaciones",dev:"desk",actor:"Técnico",cu:["CU-09 Registrar observaciones"],hu:["HU-06","HU-14"],rf:["RF-13","RF-14","RNF-06"],us:["Diagnóstico obligatorio marcado y validado","Incidente en una casilla que despliega su detalle"],main:true},
+{id:"paso-6",n:6,t:"Verificación final",dev:"desk",actor:"Técnico y Docente",cu:["CU-10 Registrar verificación final","CU-11 Aprobar verificación final","CU-12 Notificar equipo listo"],hu:["HU-07","HU-08"],rf:["RF-15","RF-16","RNF-05"],us:["Estado inicial y final lado a lado, misma pauta","Solo el docente ve los botones de aprobar o devolver"],main:false},
+{id:"paso-7",n:7,t:"Coordinación de entrega",dev:"phone",actor:"Recepcionista",cu:["CU-12 Notificar equipo listo","CU-14 Entregar equipo","CU-15 Validar retiro por tercero"],hu:["HU-08","HU-16"],rf:["RF-16","RF-18","RNF-04"],us:["Estado del correo visible con fecha y hora","Retiro por tercero pide el comprobante solo cuando corresponde"],main:true},
+{id:"paso-8",n:8,t:"Prueba conjunta",dev:"desk",actor:"Técnico y Propietario",cu:["CU-13 Realizar prueba conjunta"],hu:["HU-09"],rf:["RF-17"],us:["Pruebas en lista corta para hacer frente al propietario","Si no es conforme, la observación es obligatoria"],main:false},
+{id:"paso-9",n:9,t:"Cierre con estado final",dev:"desk",actor:"Docente",cu:["CU-16 Cerrar atención","CU-17 Anonimizar datos del propietario"],hu:["HU-10","HU-11"],rf:["RF-19","RF-20","RNF-01","RNF-02","RNF-05","RNF-06"],us:["Solo los 3 estados finales válidos, como opciones","Confirmación antes de cerrar, porque no se puede deshacer"],main:true}];
+
+let cur=0,sub=0;
+const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove("show"),2600)};
+const head=(p,tag)=>`<div class="apph"><strong><i class="mark" aria-hidden="true"></i>Clínica del PC</strong><span>${esc(tag||p.actor)}</span></div>`;
+const frame=(p,inner,tag)=>p.dev==="phone"?`<div class="phone"><div class="scr"><div class="sbar"><span>16:42</span><span>5G ▮▮▮</span></div>${head(p,tag)}<div class="body">${inner}</div></div></div>`:`<div class="desk"><div class="wbar"><i></i><span>clinica-pc / ${p.n===9||p.n===6&&S.aprob==="pend"?"panel-docente":"panel-tecnico"} / atención A-0042</span></div><div class="scr">${head(p,tag)}<div class="body">${inner}</div></div></div>`;
+const fld=(id,lab,val,req,type="text",extra="")=>`<label class="f" id="w-${id}">${esc(lab)}${req?" <em>*</em>":""}<input type="${type}" id="${id}" value="${esc(val)}" ${extra}><span class="hint" id="h-${id}"></span></label>`;
+const seq=(a)=>a.map(x=>`<span class="chip">${esc(x)}</span>`).join("");
+const eqName=e=>`${e.tipo} ${e.marca} ${e.modelo}`;
+
+const R={
+"paso-1":p=>{
+ if(sub===0)return frame(p,`<h2>Inscríbete en la Clínica del PC</h2><p class="sub">Paso 1 de 4 · Condiciones del servicio</p>
+ <div class="box"><ul style="margin:0;padding-left:18px;font-size:15px"><li>La atención la realizan <b>estudiantes en formación</b>, supervisados por docentes.</li><li>Si la falla supera los recursos disponibles, el equipo <b>no se interviene</b>.</li><li>Respaldar tu información es <b>tu responsabilidad</b>.</li><li>La garantía cubre solo el trabajo realizado; declara las fallas previas.</li></ul></div>
+ <label class="chk"><input type="checkbox" id="acepta" ${S.acepta?"checked":""}><span>Acepto que la atención la realizan estudiantes y las condiciones del servicio <em class="req">*</em></span></label>
+ <div id="m1"></div><div class="btns"><button class="b p" id="go1" ${S.acepta?"":"disabled"}>Continuar</button></div>`,"Propietario · QR");
+ if(sub===1)return frame(p,`<h2>Tus datos de contacto</h2><p class="sub">Paso 2 de 4 · Los campos con * son obligatorios</p>
+ ${fld("rut","RUT",S.rut,1,"text",'inputmode="text" autocomplete="off" placeholder="12.345.678-9"')}
+ ${fld("nom","Nombres",S.nom,1)}<div class="cols">${fld("ap","Apellido paterno",S.ap,1)}${fld("am","Apellido materno",S.am,1)}</div>
+ ${fld("tel","Teléfono celular",S.tel,1,"tel")}${fld("mail","Correo electrónico",S.mail,1,"email")}
+ <p class="note" style="margin:0">Usamos tu correo para avisarte cuando tu equipo esté listo.</p>
+ <div class="btns"><button class="b p" id="go2a">Continuar</button></div>`,"Propietario · QR");
+ if(sub===2)return frame(p,`<h2>Tus equipos</h2><p class="sub">Paso 3 de 4 · Solo notebooks y PC de escritorio</p>
+ ${S.eq.map((e,i)=>i!==S.eqi?`<div class="box eqs"><div><b>Equipo ${i+1}</b><div class="note">${esc(eqName(e))} · ${esc(e.serie?"Serie "+e.serie:"Sin serie: "+(e.desc||""))}<br>${esc(e.serv)}</div></div><button class="b sm" data-eq="${i}" type="button">Editar</button></div>`:`<fieldset class="eqf"><legend>Equipo ${i+1} de ${S.eq.length}</legend>
+ <label class="f" id="w-eq-tipo">Tipo de equipo <em>*</em><select id="eq-tipo">${["Notebook","PC de escritorio","Celular o tablet (no se atiende)"].map(t=>`<option ${e.tipo===t?"selected":""}>${t}</option>`).join("")}</select><span class="hint" id="h-eq-tipo"></span></label>
+ <div class="cols">${fld("eq-marca","Marca",e.marca,1)}${fld("eq-modelo","Modelo",e.modelo,1)}</div>
+ ${fld("eq-serie","N° de serie (opcional)",e.serie,0,"text",'placeholder="Etiqueta bajo el equipo"')}
+ ${e.serie?"":fld("eq-desc","Descripción física (si no tiene serie)",e.desc||"",1,"text",'placeholder="Color, marcas, adhesivos"')}
+ <label class="f">Servicio que solicita <em>*</em><select id="eq-serv">${["Mantención lógica","Mantención física / limpieza","Mantención lógica y física / limpieza","Formateo"].map(t=>`<option ${e.serv===t?"selected":""}>${t}</option>`).join("")}</select></label>
+ <label class="f" id="w-eq-prob">Problema que presenta <em>*</em><textarea id="eq-prob">${esc(e.prob)}</textarea><span class="hint" id="h-eq-prob"></span></label></fieldset>`).join("")}
+ <div class="btns"><button class="b" id="addeq">+ Agregar equipo</button><button class="b p" id="go2">Revisar inscripción</button></div>`,"Propietario · QR");
+ if(sub===3)return frame(p,`<h2>Revisa antes de enviar</h2><p class="sub">Paso 4 de 4 · Resumen</p>
+ <dl class="kv"><dt>RUT</dt><dd>${esc(S.rut)}</dd><dt>Nombre</dt><dd>${esc(S.nom+" "+S.ap+" "+S.am)}</dd><dt>Celular</dt><dd>${esc(S.tel)}</dd><dt>Correo</dt><dd>${esc(S.mail)}</dd><dt>Equipos</dt><dd>${S.eq.length}</dd></dl>
+ ${S.eq.map((e,i)=>`<div class="box"><b>${i+1}. ${esc(eqName(e))}</b><div class="note">${esc(e.serv)} · ${esc(e.prob)}</div></div>`).join("")}
+ <div class="msg ok">Aceptaste las condiciones del servicio.</div>
+ <div class="btns"><button class="b" id="back1">Corregir datos</button><button class="b p" id="go3">Confirmar inscripción</button></div>`,"Propietario · QR");
+ return frame(p,`<div class="msg ok">¡Inscripción registrada! Te enviamos la confirmación a ${esc(S.mail)}.</div>
+ <div class="ticket"><div class="note">Tu código de inscripción</div><div class="n">INS-1187</div><div class="note">Muéstralo en la mesa de recepción junto a tu cédula.</div></div>
+ <dl class="kv"><dt>Equipos</dt><dd>${S.eq.length} inscritos</dd><dt>Estado</dt><dd>Vigente · condiciones aceptadas</dd><dt>Aviso</dt><dd>Correo enviado a ${esc(S.mail)}</dd></dl>
+ <div class="btns"><button class="b p" data-go="1">Ir a recepción (paso 2)</button></div>`,"Propietario · QR")},
+
+"paso-2":p=>{
+ const e=S.eq[S.sel];
+ if(!S.derivado)return frame(p,`<h2>Recepción</h2><p class="sub">Busca al propietario por su RUT</p>
+ ${fld("busq","RUT del propietario",S.busq,1,"text",'placeholder="Ej.: 187654327"')}
+ <div class="btns" style="margin-top:0"><button class="b p" id="buscar">Buscar inscripción</button></div>
+ ${S.encontrado?`<div class="msg ok">Inscripción INS-1187 vigente · Condiciones aceptadas</div>
+ <dl class="kv"><dt>Nombre</dt><dd>${esc(S.nom+" "+S.ap+" "+S.am)}</dd><dt>Celular</dt><dd>${esc(S.tel)}</dd></dl>
+ <label class="chk"><input type="checkbox" id="ced" ${S.rutCedula?"checked":""}><span>El RUT de la cédula coincide con la inscripción <em class="req">*</em></span></label>
+ <div><b class="lab">¿Qué equipo trae hoy? *</b><div class="opt" style="margin-top:6px">${S.eq.map((q,i)=>`<label><input type="radio" name="eq" value="${i}" ${S.sel===i?"checked":""}><span>${esc(eqName(q))}<small>${q.serie?"Serie "+esc(q.serie):"Sin serie · se identifica por su descripción"} · ${esc(q.serv)}</small></span></label>`).join("")}</div></div>
+ <button class="b" id="hist" style="align-self:flex-start">Ver historial del equipo</button>
+ <label class="f" id="w-tec">Técnico asignado <em>*</em><select id="tec"><option value="">Elige un técnico disponible</option>${TEC.map(t=>`<option ${S.tec===t?"selected":""}>${t}</option>`).join("")}</select><span class="hint" id="h-tec"></span></label>
+ <p class="note" style="margin:0">Reasignar una atención ya asignada solo lo puede hacer el docente.</p>
+ <div id="m2"></div><div class="btns"><button class="b" data-sub="corr">Corregir datos</button><button class="b p" id="derivar">Ingresar a revisión</button></div>`:""}`,"Recepcionista");
+ return frame(p,`<div class="msg ok">Equipo ingresado a revisión técnica.</div>
+ <div class="ticket"><div class="note">Comprobante de recepción</div><div class="n">A-0042</div><div class="note">${esc(eqName(e))}<br>RUT ${esc(S.rut)} · Técnico: ${esc(S.tec)}</div></div>
+ <dl class="kv"><dt>Estado</dt><dd>Pendiente de verificación inicial</dd><dt>Registrado</dt><dd>10/12/2026 16:42 · Recepción</dd></dl>
+ <div class="btns"><button class="b p" data-go="2">Ir a verificación inicial (paso 3)</button></div>`,"Recepcionista")},
+
+"paso-3":p=>frame(p,`<h2>Verificación inicial · Atención A-0042</h2><p class="sub">${esc(eqName(S.eq[S.sel]))} · se hace frente al propietario</p>
+ <div class="cols"><div><b class="lab">¿El equipo enciende? *</b><div class="opt" style="margin-top:6px"><label><input type="radio" name="enc" value="Sí" ${S.enciende==="Sí"?"checked":""}>Sí, enciende y carga el sistema</label><label><input type="radio" name="enc" value="No" ${S.enciende==="No"?"checked":""}>No enciende<small>Queda anotado antes de que el propietario se vaya</small></label></div></div>
+ <div><b class="lab">Daños visibles</b><div style="margin-top:6px">${["Tornillos faltantes","Pantalla rota o golpeada","Bisagras dañadas","Puertos USB dañados","Rayas en la tapa","Faltan accesorios"].map(d=>`<label class="chk"><input type="checkbox" class="dano" value="${d}" ${S.danos.includes(d)?"checked":""}>${d}</label>`).join("")}</div></div></div>
+ <div><b class="lab">Fotografías de respaldo *</b><div class="photos" style="margin-top:6px">${Array.from({length:S.fotos},(_,i)=>`<div class="ph">Foto ${i+1}</div>`).join("")}<button class="ph add" id="foto">+ Foto</button></div></div>
+ <div id="m3"></div><div class="btns"><button class="b p" id="go-v">Guardar verificación inicial</button></div>`,"Técnico · "+(S.tec||"Matías Soto")),
+
+"paso-4":p=>{
+ const l=CK[S.servicio],n=l.filter((_,i)=>S.ck[S.servicio+i]).length;
+ const ready=l.every((_,i)=>{const v=S.ck[S.servicio+i];return v==="R"||(v&&(S.just[S.servicio+i]||"").trim().length>=5)});
+ return frame(p,`<div class="row" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:end"><div><h2>Checklist · Atención A-0042</h2><p class="sub" style="margin:4px 0 0">${esc(eqName(S.eq[S.sel]))}</p></div>
+ <label class="f" style="width:min(280px,100%)">Actividad<select id="serv">${Object.keys(CK).map(k=>`<option ${k===S.servicio?"selected":""}>${k}</option>`).join("")}</select></label></div>
+ <div><div class="note">${n} de ${l.length} pasos marcados</div><div class="bar"><i style="width:${n/l.length*100}%"></i></div></div>
+ <div>${l.map((s,i)=>{const k=S.servicio+i,[txt,a]=s.split("|"),v=S.ck[k]||"";return `<div class="step"><div class="row"><span>${i+1}. ${esc(txt)} ${a?`<span class="tag">Requiere autorización docente${S.autoriz?": autorizado":""}</span>`:""}</span><div class="seg" data-k="${k}" data-auth="${a?1:""}">${[["R","Realizado"],["N","No realizado"],["A","No aplica"]].map(([c,t])=>`<button data-v="${c}" class="${v===c?"on":""}" aria-pressed="${v===c}">${t}</button>`).join("")}</div></div>${v&&v!=="R"?`<label class="f ${(S.just[k]||"").trim().length>=5?"":"errf"}">Justificación técnica *<textarea data-j="${k}" placeholder="Explica por qué no se hizo">${esc(S.just[k]||"")}</textarea><span class="hint ${(S.just[k]||"").trim().length>=5?"":"err"}">${(S.just[k]||"").trim().length>=5?"":"Obligatoria para guardar"}</span></label>`:""}</div>`}).join("")}</div>
+ <div id="m4"></div><div class="btns"><button class="b" id="auth">Solicitar autorización de desarmado</button><button class="b p" id="go-ck" ${ready?"":"disabled"}>Completar checklist</button></div>`,"Técnico · "+(S.tec||"Matías Soto"))},
+
+"paso-5":p=>frame(p,`<h2>Diagnóstico y observaciones · A-0042</h2><p class="sub">Lo que registres aquí lo ve el docente con fecha y autor</p>
+ <label class="f" id="w-diag">Diagnóstico <em>*</em><textarea id="diag" placeholder="Ej.: inicio lento por 14 programas en el arranque y adware">${esc(S.diag)}</textarea><span class="hint" id="h-diag"></span></label>
+ <label class="f">Observaciones adicionales<textarea id="obs" placeholder="Hallazgos fuera de lo declarado por el propietario">${esc(S.obs)}</textarea></label>
+ <label class="chk"><input type="checkbox" id="inc" ${S.incidente?"checked":""}> Ocurrió un incidente o daño durante la atención</label>
+ ${S.incidente?`<label class="f" id="w-incd">Describe el incidente <em>*</em><textarea id="incd">${esc(S.incDesc)}</textarea><span class="hint" id="h-incd"></span></label><div class="msg warn">Al guardar, el sistema avisa al docente y al director de la clínica.</div>`:""}
+ <div id="m5"></div><div class="btns"><button class="b p" id="go-obs">Guardar observaciones</button></div>`,"Técnico · "+(S.tec||"Matías Soto")),
+
+"paso-6":p=>frame(p,`<h2>Verificación final · A-0042</h2><p class="sub">Se repite la pauta de entrada y se compara con el estado inicial</p>
+ <div style="overflow-x:auto"><table class="cmp"><thead><tr><th>Pauta</th><th>Inicial</th><th>Final *</th></tr></thead><tbody>
+ <tr><td>Enciende</td><td>${esc(S.enciende||"Sí")}</td><td><select id="vf-enc"><option value="">Elegir</option><option ${S.vfinal.enc==="Sí"?"selected":""}>Sí</option><option ${S.vfinal.enc==="No"?"selected":""}>No</option></select></td></tr>
+ <tr><td>Daños visibles</td><td>${esc(S.danos.join(", ")||"Ninguno")}</td><td><select id="vf-dan"><option value="">Elegir</option><option ${S.vfinal.danos==="Iguales"?"selected":""}>Iguales</option><option ${S.vfinal.danos==="Nuevo daño"?"selected":""}>Nuevo daño</option></select></td></tr>
+ <tr><td>Fotos</td><td colspan="2"><div class="photos">${Array.from({length:S.fotos},(_,i)=>`<div class="ph">Inicial ${i+1}</div>`).join("")}<div class="ph">Final 1</div></div></td></tr></tbody></table></div>
+ <div id="m6"></div>
+ ${S.aprob==="pend"?`<div class="box"><b>Vista del docente</b><p class="note" style="margin:4px 0 10px">Solo el rol Docente ve estas acciones.</p><div class="btns" style="justify-content:flex-start"><button class="b" id="rech">Devolver al checklist</button><button class="b g" id="aprob">Aprobar verificación final</button></div></div>`:""}
+ ${S.aprob==="ok"?`<div class="msg ok">Aprobada por el docente · 10/12/2026 17:55. Correo "Tu equipo está listo" enviado a ${esc(S.mail)}.</div><div class="btns"><button class="b p" data-go="6">Ir a coordinación de entrega (paso 7)</button></div>`:""}
+ ${!S.aprob?`<div class="btns"><button class="b p" id="go-vf">Enviar a aprobación del docente</button></div>`:""}`,S.aprob==="pend"?"Docente":"Técnico · "+(S.tec||"Matías Soto")),
+
+"paso-7":p=>frame(p,`<h2>Entrega · A-0042</h2><p class="sub">${esc(eqName(S.eq[S.sel]))}</p>
+ <div class="msg ok">Correo de equipo listo enviado el 10/12/2026 a las 17:55 a ${esc(S.mail)}.</div>
+ <button class="b" id="reenv" style="align-self:flex-start">Reenviar aviso</button>
+ <div><b class="lab">¿Quién retira? *</b><div class="opt" style="margin-top:6px">${["Propietario","Otra persona"].map(o=>`<label><input type="radio" name="ret" value="${o}" ${S.retira===o?"checked":""}>${o}${o==="Otra persona"?"<small>Necesita el comprobante o una autorización registrada</small>":"<small>Presenta su cédula</small>"}</label>`).join("")}</div></div>
+ ${S.retira==="Otra persona"?fld("terc","N° de comprobante o autorización",S.tercero,1,"text",'placeholder="A-0042"')+fld("rutr","RUT de quien retira",S.rutRet,1,"text",'autocomplete="off" placeholder="12.345.678-9"'):""}
+ <div id="m7"></div><div class="btns"><button class="b p" id="go-ent">Pasar a prueba conjunta</button></div>`,"Recepcionista"),
+
+"paso-8":p=>frame(p,`<h2>Prueba conjunta · A-0042</h2><p class="sub">El técnico prueba el equipo junto al propietario</p>
+ <div class="box">${[["enc","El equipo enciende y carga el sistema"],["prog","Los programas del propietario abren"],["vel","El problema declarado ya no ocurre"]].map(([k,t])=>`<label class="chk"><input type="checkbox" class="pr" value="${k}" ${S.prueba[k]?"checked":""}>${t}</label>`).join("")}</div>
+ <div><b class="lab">Conformidad del propietario *</b><div class="opt" style="margin-top:6px"><label><input type="radio" name="conf" value="Conforme" ${S.conf==="Conforme"?"checked":""}>Conforme</label><label><input type="radio" name="conf" value="No conforme" ${S.conf==="No conforme"?"checked":""}>No conforme<small>Se registra la observación y el caso puede cerrarse con observaciones</small></label></div></div>
+ ${S.conf==="No conforme"?`<label class="f" id="w-cobs">Observación de la no conformidad <em>*</em><textarea id="cobs">${esc(S.confObs)}</textarea><span class="hint" id="h-cobs"></span></label>`:""}
+ <div id="m8"></div><div class="btns"><button class="b p" id="go-pr">Registrar prueba conjunta</button></div>`,"Técnico y Propietario"),
+
+"paso-9":p=>S.cerrado?frame(p,`<div class="msg ok">Atención A-0042 cerrada como "${esc(S.estado)}".</div>
+ <div class="box"><b>Qué quedó guardado</b><dl class="kv" style="margin-top:8px"><dt>Equipo</dt><dd>${esc(eqName(S.eq[S.sel]))}</dd><dt>Servicio</dt><dd>${esc(S.eq[S.sel].serv)}</dd><dt>Propietario</dt><dd>ID anónimo 7F3A-91C2</dd><dt>Cerrado</dt><dd>10/12/2026 18:20 · Docente</dd></dl></div>
+ <div class="msg warn">Los datos personales del propietario (RUT, nombre, teléfono y correo) se anonimizaron. El historial del equipo se conserva.</div>
+ <div class="btns"><button class="b p" id="reset">Nueva atención</button></div>`,"Docente"):frame(p,`<h2>Cierre · A-0042</h2><p class="sub">Resumen de la atención</p>
+ <dl class="kv"><dt>Equipo</dt><dd>${esc(eqName(S.eq[S.sel]))}</dd><dt>Checklist</dt><dd>${S.eq[S.sel].serv.includes(" y ")?"Lógica y física: completos":esc(S.servicio)+": completo"}</dd><dt>Verificación final</dt><dd>Aprobada</dd><dt>Prueba conjunta</dt><dd>${esc(S.conf||"Conforme")}</dd></dl>
+ <div><b class="lab">Estado final *</b><div class="opt" style="margin-top:6px">${[["Terminado conforme","El trabajo se hizo y el propietario quedó conforme"],["Terminado con observaciones","Se hizo con pasos no realizados o prueba no conforme"],["No intervenido","La falla supera los recursos de la clínica"]].map(([v,d])=>{const dis=v==="Terminado conforme"&&S.conf==="No conforme";return `<label style="${dis?"opacity:.5":""}"><input type="radio" name="est" value="${v}" ${S.estado===v?"checked":""} ${dis?"disabled":""}><span>${v}<small>${dis?"No disponible: la prueba conjunta no fue conforme":d}</small></span></label>`}).join("")}</div></div>
+ <div class="msg warn">Al cerrar, el sistema anonimiza los datos personales del propietario.</div>
+ <div id="m9"></div><div class="btns"><button class="b p" id="go-close">Cerrar atención</button></div>`,"Docente")};
+
+function render(){
+ const p=P[cur];
+ location.hash!=="#"+p.id&&history.replaceState(null,"","#"+p.id);
+ $("#rail").innerHTML=P.map((q,i)=>`<button type="button" class="${i===cur?"on":""} ${S.done[q.id]?"done":""}" data-i="${i}" aria-current="${i===cur?"step":"false"}"><b>${S.done[q.id]&&i!==cur?"✓":String(q.n).padStart(2,"0")}</b><span>${esc(q.t)}<small>${q.main?"Principal":"Apoyo"} · ${esc(q.actor)}</small></span></button>`).join("");
+ $("#stage").innerHTML=R[p.id](p);
+ $("#info").innerHTML=`<div class="hd"><span class="kicker">Ficha del paso ${String(p.n).padStart(2,"0")} de 09</span><h3>${esc(p.t)}</h3><div class="badges"><span class="tag">${p.main?"Pantalla principal":"Pantalla de apoyo"}</span><span class="chip">${esc(p.actor)}</span><span class="chip">${p.dev==="phone"?"Celular":"Computador"}</span></div></div>
+ <div class="sec"><b>Casos de uso</b><ul>${p.cu.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
+ <div class="sec"><b>Historias y requisitos</b><div class="chips">${p.hu.map(x=>`<span class="chip hu">${esc(x)}</span>`).join("")}${seq(p.rf)}</div></div>
+ <div class="sec"><b>Usabilidad aplicada</b><ul>${p.us.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`;
+ $("#prev").disabled=cur===0;$("#next").disabled=cur===P.length-1;
+ bind();syncOpt();
+ const r=$("#rail .on");r&&r.scrollIntoView({block:"nearest",inline:"center"});
+}
+const go=(i,s=0)=>{cur=Math.max(0,Math.min(P.length-1,i));sub=s;render();window.scrollTo({top:0})};
+const msg=(id,cls,t)=>{const e=$(id);if(e)e.innerHTML=`<div class="msg ${cls}">${esc(t)}</div>`};
+const setH=(id,ok,t)=>{const w=$("#w-"+id),h=$("#h-"+id);if(!w)return ok;w.classList.toggle("errf",!ok);w.classList.toggle("okf",ok&&!!t);h.className="hint "+(ok?"ok":"err");h.textContent=t||"";return ok};
+const req=(id,lab)=>{const v=($("#"+id)||{}).value||"";return setH(id,v.trim().length>0,v.trim()?"":lab+" es obligatorio")};
+const close=()=>{const m=$("#modal");m&&m.remove()};
+const modal=html=>{close();const host=$("#stage .scr")||document.body;const m=document.createElement("div");m.className="modal show";m.id="modal";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.innerHTML=`<div class="card" id="mbody">${html}</div>`;m.addEventListener("click",e=>{if(e.target===m)close()});host.appendChild(m);const f=m.querySelector("button");f&&f.focus({preventScroll:true});m.querySelector(".card").scrollIntoView({block:"nearest"})};
+
+const syncOpt=()=>document.querySelectorAll(".opt label").forEach(l=>{const i=l.querySelector("input");l.classList.toggle("sel",!!(i&&i.checked))});
+function bind(){
+ const on=(s,ev,f)=>{const e=$(s);e&&e.addEventListener(ev,f)};
+ document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{S.done[P[cur].id]=1;go(+b.dataset.go)});
+ // paso 1
+ on("#acepta","change",e=>{S.acepta=e.target.checked;$("#go1").disabled=!S.acepta});
+ on("#go1","click",()=>{sub=1;render()});
+ const rutLive=()=>{const i=$("#rut");if(!i)return;const c=clean(i.value);if(!c){setH("rut",false,"El RUT es obligatorio");return}i.value=fmtRut(i.value);S.rut=i.value;rutOk(c)?setH("rut",true,"RUT válido"):setH("rut",false,"RUT inválido: revisa el dígito verificador")};
+ on("#rut","input",rutLive);rutLive();
+ ["nom","ap","am","tel","mail"].forEach(k=>on("#"+k,"input",e=>{S[k]=e.target.value;k==="mail"?setH("mail",mailOk(S.mail),mailOk(S.mail)?"":"Escribe un correo válido, ej.: nombre@dominio.cl"):req(k,"Este campo")}));
+ on("#tipo","change",e=>setH("tipo",!e.target.value.startsWith("Celular"),e.target.value.startsWith("Celular")?"Solo se atienden notebooks y PC de escritorio":""));
+ const E=()=>S.eq[S.eqi];
+ const tipoOk=()=>{const t=$("#eq-tipo");if(!t)return true;const bad=t.value.startsWith("Celular");return setH("eq-tipo",!bad,bad?"Solo se atienden notebooks y PC de escritorio":"")};
+ on("#eq-tipo","change",e=>{E().tipo=e.target.value;tipoOk()});
+ [["eq-marca","marca"],["eq-modelo","modelo"],["eq-serie","serie"],["eq-desc","desc"],["eq-prob","prob"]].forEach(([id,k])=>on("#"+id,"input",e=>{E()[k]=e.target.value;if(id!=="eq-serie")req(id,"Este campo")}));
+ on("#eq-serie","change",()=>render());
+ on("#eq-serv","change",e=>{E().serv=e.target.value});
+ document.querySelectorAll("[data-eq]").forEach(b=>b.onclick=()=>{S.eqi=+b.dataset.eq;render()});
+ on("#addeq","click",()=>{if(!tipoOk())return;toast("En el prototipo se usan los 2 equipos de ejemplo")});
+ on("#go2a","click",()=>{let ok=rutOk(S.rut);rutLive();["nom","ap","am","tel"].forEach(k=>ok=req(k,"Este campo")&&ok);const m=mailOk(S.mail);setH("mail",m,m?"":"Escribe un correo válido, ej.: nombre@dominio.cl");ok=ok&&m;if(ok){sub=2;render()}else toast("Revisa los campos marcados en rojo")});
+ on("#go2","click",()=>{let ok=true;["eq-marca","eq-modelo","eq-prob"].forEach(k=>ok=req(k,"Este campo")&&ok);if($("#eq-desc"))ok=req("eq-desc","La descripción")&&ok;ok=tipoOk()&&ok;if(ok){sub=3;render()}else toast("Revisa los campos marcados en rojo")});
+ on("#back1","click",()=>{sub=1;render()});
+ on("#go3","click",()=>{S.inscrito=true;S.done["paso-1"]=1;sub=4;render();toast("Correo de confirmación enviado")});
+ // paso 2
+ on("#busq","input",e=>{S.busq=e.target.value});
+ on("#buscar","click",()=>{const c=clean(S.busq);if(!c){setH("busq",false,"Escribe el RUT");return}if(!rutOk(c)){S.encontrado=false;render();setH("busq",false,"RUT inválido: revisa el dígito verificador");return}if(c!==clean(S.rut)){S.encontrado=false;render();setH("busq",false,"No hay inscripción con ese RUT. Puedes hacer la inscripción asistida.");return}S.busq=fmtRut(c);S.encontrado=true;render();setH("busq",true,"RUT válido")});
+ on("#ced","change",e=>{S.rutCedula=e.target.checked});
+ document.querySelectorAll("input[name=eq]").forEach(r=>r.onchange=()=>{S.sel=+r.value});
+ on("#tec","change",e=>{S.tec=e.target.value;setH("tec",true,"")});
+ on("#hist","click",()=>{const e=S.eq[S.sel];modal(`<h3>Historial del equipo</h3><p class="note">${esc(eqName(e))} · ${esc(e.serie?"serie "+e.serie:"sin serie")}</p>${e.serie?`<table class="cmp"><tr><th>Fecha</th><th>Servicio</th><th>Estado final</th></tr><tr><td>14/05/2026</td><td>Formateo</td><td>Terminado conforme</td></tr></table><p class="note">La nueva atención se vincula a este historial sin sobrescribirlo.</p>`:`<p>Este equipo no tiene atenciones anteriores.</p>`}<div class="btns"><button class="b p" id="mc">Cerrar</button></div>`);$("#mc").onclick=close});
+ on("[data-sub=corr]","click",()=>toast("Los datos se corrigen en la ficha y se vuelven a validar"));
+ on("#derivar","click",()=>{const f=[];if(!S.rutCedula)f.push("confirma que el RUT coincide con la cédula");if(!S.tec){f.push("elige un técnico");setH("tec",false,"Elige un técnico")}if(f.length){msg("#m2","err","Para continuar: "+f.join(" y ")+".");return}S.derivado=true;S.done["paso-2"]=1;render();toast("Comprobante A-0042 generado")});
+ // paso 3
+ document.querySelectorAll("input[name=enc]").forEach(r=>r.onchange=()=>{S.enciende=r.value});
+ document.querySelectorAll(".dano").forEach(c=>c.onchange=()=>{S.danos=[...document.querySelectorAll(".dano:checked")].map(x=>x.value)});
+ on("#foto","click",()=>{if(S.fotos<5){S.fotos++;render()}});
+ on("#go-v","click",()=>{if(!S.enciende){msg("#m3","err","Indica si el equipo enciende antes de guardar.");return}S.vinicial=true;S.done["paso-3"]=1;msg("#m3","ok","Verificación inicial guardada · 10/12/2026 16:50 · "+(S.tec||"Matías Soto"));setTimeout(()=>go(3),900)});
+ // paso 4
+ on("#serv","change",e=>{S.servicio=e.target.value;render()});
+ document.querySelectorAll(".seg").forEach(g=>g.querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=g.dataset.k;if(g.dataset.auth&&b.dataset.v==="R"&&S.autoriz!=="ok"){msg("#m4","warn","Este paso requiere autorización del docente antes de realizarlo.");return}S.ck[k]=b.dataset.v;render();const t=document.querySelector(`[data-j="${k}"]`);t&&t.focus()}));
+ document.querySelectorAll("[data-j]").forEach(t=>t.oninput=()=>{S.just[t.dataset.j]=t.value;const ok=t.value.trim().length>=5;const w=t.closest(".f");w.classList.toggle("errf",!ok);const h=w.querySelector(".hint");h.className="hint "+(ok?"":"err");h.textContent=ok?"":"Obligatoria para guardar";const l=CK[S.servicio];$("#go-ck").disabled=!l.every((_,i)=>{const v=S.ck[S.servicio+i];return v==="R"||(v&&(S.just[S.servicio+i]||"").trim().length>=5)})});
+ on("#auth","click",()=>modal(`<h3>Autorización de desarmado complejo</h3><p>Atención A-0042 · ${esc(S.servicio)}</p><p class="note">El docente revisa la solicitud desde su panel. En el prototipo puedes simular su respuesta.</p><div class="btns"><button class="b" id="mno">Docente rechaza</button><button class="b g" id="msi">Docente autoriza</button></div>`)||(()=>{$("#msi").onclick=()=>{S.autoriz="ok";close();render();toast("Desarmado autorizado por el docente")};$("#mno").onclick=()=>{S.autoriz="";close();toast("No autorizado: marca el paso como No realizado y justifica")}})());
+ on("#go-ck","click",()=>{S.done["paso-4"]=1;msg("#m4","ok","Checklist completo. Se habilita el registro de observaciones.");setTimeout(()=>go(4),900)});
+ // paso 5
+ on("#diag","input",e=>{S.diag=e.target.value});on("#obs","input",e=>{S.obs=e.target.value});
+ on("#inc","change",e=>{S.incidente=e.target.checked;render()});on("#incd","input",e=>{S.incDesc=e.target.value});
+ on("#go-obs","click",()=>{let ok=req("diag","El diagnóstico");if(S.incidente)ok=req("incd","La descripción del incidente")&&ok;if(!ok){msg("#m5","err","Completa los campos obligatorios.");return}S.obsOk=true;S.done["paso-5"]=1;msg("#m5","ok",S.incidente?"Observaciones guardadas. Se avisó al docente del incidente.":"Observaciones guardadas · visibles para el docente.");setTimeout(()=>go(5),900)});
+ // paso 6
+ on("#vf-enc","change",e=>{S.vfinal.enc=e.target.value});on("#vf-dan","change",e=>{S.vfinal.danos=e.target.value});
+ on("#go-vf","click",()=>{if(!S.vfinal.enc||!S.vfinal.danos){msg("#m6","err","Completa la columna Final antes de enviar.");return}S.aprob="pend";render();toast("Enviado al docente")});
+ on("#aprob","click",()=>{S.aprob="ok";S.notif=true;S.done["paso-6"]=1;render();toast("Correo enviado al propietario")});
+ on("#rech","click",()=>{S.aprob="";toast("Devuelto: el técnico corrige el trabajo en el checklist");go(3)});
+ // paso 7
+ on("#reenv","click",()=>toast("Aviso reenviado"));
+ document.querySelectorAll("input[name=ret]").forEach(r=>r.onchange=()=>{S.retira=r.value;render()});
+ on("#terc","input",e=>{S.tercero=e.target.value});
+ on("#rutr","input",e=>{const c=clean(e.target.value);e.target.value=fmtRut(e.target.value);S.rutRet=e.target.value;c?(rutOk(c)?setH("rutr",true,"RUT válido"):setH("rutr",false,"RUT inválido: revisa el dígito verificador")):setH("rutr",false,"El RUT de quien retira es obligatorio")});
+ on("#go-ent","click",()=>{if(S.retira==="Otra persona"){const okC=clean(S.tercero)===clean("A-0042"),okR=rutOk(S.rutRet);if(!okC)setH("terc",false,S.tercero.trim()?"El comprobante no coincide con la atención A-0042":"El comprobante es obligatorio");if(!okR)setH("rutr",false,S.rutRet.trim()?"RUT inválido: revisa el dígito verificador":"El RUT de quien retira es obligatorio");if(!okC||!okR){msg("#m7","err","No se puede entregar sin comprobante o autorización válida y el RUT de quien retira.");return}}S.entregaOk=true;S.done["paso-7"]=1;go(7)});
+ // paso 8
+ document.querySelectorAll(".pr").forEach(c=>c.onchange=()=>{S.prueba[c.value]=c.checked});
+ document.querySelectorAll("input[name=conf]").forEach(r=>r.onchange=()=>{S.conf=r.value;if(S.conf==="No conforme"&&S.estado==="Terminado conforme")S.estado="";render()});
+ on("#cobs","input",e=>{S.confObs=e.target.value});
+ on("#go-pr","click",()=>{if(!S.conf){msg("#m8","err","Registra la conformidad del propietario.");return}if(S.conf==="No conforme"&&!req("cobs","La observación")){msg("#m8","err","La observación es obligatoria si no es conforme.");return}S.pruebaOk=true;S.done["paso-8"]=1;msg("#m8","ok","Prueba conjunta registrada.");setTimeout(()=>go(8),900)});
+ // paso 9
+ document.querySelectorAll("input[name=est]").forEach(r=>r.onchange=()=>{S.estado=r.value});
+ on("#go-close","click",()=>{if(!S.estado){msg("#m9","err","Elige un estado final. No se puede cerrar sin estado.");return}modal(`<h3>¿Cerrar la atención A-0042?</h3><p>Estado final: <b>${esc(S.estado)}</b>. Se anonimizarán el RUT, el nombre, el teléfono y el correo del propietario. Se conservan los datos del equipo y del servicio. Esta acción no se puede deshacer.</p><div class="btns"><button class="b" id="mno">Volver</button><button class="b p" id="msi">Cerrar atención</button></div>`);$("#mno").onclick=close;$("#msi").onclick=()=>{S.cerrado=true;S.done["paso-9"]=1;close();render();toast("Atención cerrada")}});
+ on("#reset","click",()=>{location.hash="#paso-1";location.reload()});
+}
+$("#stage").addEventListener("change",e=>{if(e.target.closest&&e.target.closest(".opt"))syncOpt()});
+$("#restart").onclick=()=>{location.hash="#paso-1";location.reload()};
+$("#rail").addEventListener("click",e=>{const b=e.target.closest("button[data-i]");b&&go(+b.dataset.i)});
+$("#prev").onclick=()=>go(cur-1);$("#next").onclick=()=>go(cur+1);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
+const fromHash=()=>{const i=P.findIndex(p=>"#"+p.id===location.hash);if(i>=0&&i!==cur)go(i)};
+window.addEventListener("hashchange",fromHash);
+const i0=P.findIndex(p=>"#"+p.id===location.hash);go(i0>=0?i0:0);
+}
+</script>
+</body>
+</html>
